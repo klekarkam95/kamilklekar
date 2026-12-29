@@ -78,10 +78,8 @@ document.querySelectorAll('form.inquiry').forEach((form) => {
       say('Poptávka je připravená v e-mailu. Stačí ji odeslat a brzy se vám ozvu.');
       return;
     }
-    const { subject, body } = summary();
     const payload = Object.fromEntries(new FormData(form));
-    payload.subject = subject;
-    payload.message = body;
+    payload.subject = summary().subject;
     button.disabled = true;
     say('Odesílám…');
     try {
