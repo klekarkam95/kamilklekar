@@ -11,34 +11,118 @@ menuBtn?.addEventListener('click', () => {
   menuBtn.setAttribute('aria-expanded', open);
 });
 
-// Lightbox pro galerie
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+// Plynulý přechod mezi dvěma stavy stránky; bez podpory nebo při omezeném pohybu se změna provede hned
+const morph = (change) => (document.startViewTransition && !calm ? document.startViewTransition(change).finished : Promise.resolve(change()));
+
+// Fotka se jemně posouvá za kurzorem (--x, --y od -1 do 1, zbytek dělá CSS)
+if (mouse && !calm) {
+  document.querySelectorAll('.gallery a, .hero-split').forEach((el) => {
+    el.addEventListener('pointermove', (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--x', ((e.clientX - r.left) / r.width * 2 - 1).toFixed(2));
+      el.style.setProperty('--y', ((e.clientY - r.top) / r.height * 2 - 1).toFixed(2));
+    });
+  });
+}
+
+// Úvod: slovo v nadpisu pod kurzorem přepne fotku vedle textu
+const heroImg = document.querySelector('.hero-split .hero-img');
+if (heroImg && mouse) {
+  document.querySelectorAll('.slovo[data-foto]').forEach((a) => {
+    const photo = new Image();
+    photo.alt = '';
+    photo.className = 'jina';
+    const on = () => { photo.src = a.dataset.foto; heroImg.append(photo); photo.decode().catch(() => {}).then(() => photo.classList.toggle('on', a.matches(':hover, :focus-visible'))); };
+    const off = () => photo.classList.remove('on');
+    a.addEventListener('pointerenter', on);
+    a.addEventListener('focus', on);
+    a.addEventListener('pointerleave', off);
+    a.addEventListener('blur', off);
+  });
+}
+
 const links = [...document.querySelectorAll('.gallery a')];
+
+// Filtr svatební galerie podle části dne
+document.querySelectorAll('.filter').forEach((bar) => {
+  const btns = [...bar.querySelectorAll('button')];
+  bar.hidden = false;
+  btns.forEach((b) => b.addEventListener('click', () => {
+    const keep = b.dataset.fotky?.split(' ');
+    morph(() => {
+      btns.forEach((x) => x.setAttribute('aria-pressed', x === b));
+      links.forEach((a) => { a.hidden = !!keep && !keep.includes(String(parseInt(a.href.match(/-(\d+)\.jpg/)[1], 10))); });
+    });
+  }));
+});
+
+// Lightbox: fotka se zvětší z místa, kde na ni člověk klikl. Listování šipkami, tlačítky i tažením prstu.
 if (links.length) {
-  const lb = document.createElement('div');
+  const lb = document.createElement('dialog');
   lb.className = 'lightbox';
-  lb.setAttribute('role', 'dialog');
-  lb.setAttribute('aria-modal', 'true');
-  lb.innerHTML = '<img alt=""><button class="lb-close" aria-label="Zavřít">×</button><button class="lb-prev" aria-label="Předchozí">‹</button><button class="lb-next" aria-label="Další">›</button>';
+  lb.setAttribute('aria-label', 'Prohlížení fotek');
+  lb.innerHTML = '<img alt="" draggable="false"><button class="lb-close" aria-label="Zavřít">×</button><button class="lb-prev" aria-label="Předchozí">‹</button><button class="lb-next" aria-label="Další">›</button><p class="lb-count" aria-live="polite"></p>';
   document.body.append(lb);
   const img = lb.querySelector('img');
+  const count = lb.querySelector('.lb-count');
+  let set = [];
   let i = 0;
   const show = (n) => {
-    i = (n + links.length) % links.length;
-    img.src = links[i].href;
-    img.alt = links[i].querySelector('img').alt;
-    lb.classList.add('on');
+    i = (n + set.length) % set.length;
+    const thumb = set[i].querySelector('img');
+    const big = new Image();
+    const mine = set[i];
+    img.src = thumb.currentSrc || thumb.src; // hned náhled, velká fotka ho nahradí po načtení
+    img.alt = thumb.alt;
+    img.style.setProperty('--r', thumb.getAttribute('width') / thumb.getAttribute('height'));
+    count.textContent = `${i + 1} / ${set.length}`;
+    big.src = mine.href;
+    big.decode().then(() => { if (set[i] === mine && lb.open) img.src = big.src; }).catch(() => {});
+    new Image().src = set[(i + 1) % set.length].href;
   };
-  const close = () => lb.classList.remove('on');
-  links.forEach((a, n) => a.addEventListener('click', (e) => { e.preventDefault(); show(n); }));
+  const open = async (a) => {
+    set = links.filter((x) => !x.hidden);
+    const thumb = a.querySelector('img');
+    thumb.style.viewTransitionName = 'fotka';
+    await morph(() => {
+      thumb.style.viewTransitionName = '';
+      img.style.viewTransitionName = 'fotka';
+      lb.showModal();
+      show(set.indexOf(a));
+    }).catch(() => {});
+  };
+  const close = async () => {
+    if (!lb.open) return;
+    const thumb = set[i].querySelector('img');
+    set[i].scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    await morph(() => {
+      img.style.viewTransitionName = '';
+      thumb.style.viewTransitionName = 'fotka';
+      lb.close();
+      set[i].focus({ preventScroll: true });
+    }).catch(() => {});
+    thumb.style.viewTransitionName = '';
+  };
+  links.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); open(a); }));
   lb.querySelector('.lb-close').onclick = close;
   lb.querySelector('.lb-prev').onclick = () => show(i - 1);
   lb.querySelector('.lb-next').onclick = () => show(i + 1);
   lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
-  document.addEventListener('keydown', (e) => {
-    if (!lb.classList.contains('on')) return;
-    if (e.key === 'Escape') close();
+  lb.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  lb.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') show(i - 1);
     if (e.key === 'ArrowRight') show(i + 1);
+  });
+  let from = null;
+  lb.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  lb.addEventListener('touchend', (e) => {
+    if (from === null) return;
+    const dx = e.changedTouches[0].clientX - from;
+    from = null;
+    if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
   });
 }
 
