@@ -186,6 +186,18 @@ document.querySelectorAll('form.inquiry').forEach((form) => {
   });
 });
 
+// Showreel: místo ovládacích prvků nejdřív jen tlačítko, po spuštění běžný přehrávač.
+document.querySelectorAll('.reel').forEach((reel) => {
+  const video = reel.querySelector('video');
+  const play = reel.querySelector('.reel-play');
+  video.controls = false;
+  play.hidden = false;
+  const start = () => { play.hidden = true; video.controls = true; };
+  play.addEventListener('click', () => { video.play(); video.focus(); });
+  video.addEventListener('click', () => { if (!play.hidden) video.play(); });
+  video.addEventListener('play', () => { start(); track('showreel'); }, { once: true });
+});
+
 // Videa: náhled z YouTube, přehrávač se načte až po kliknutí (web zůstane rychlý).
 document.querySelectorAll('a.video[data-yt]').forEach((a) => {
   a.addEventListener('click', (e) => {
