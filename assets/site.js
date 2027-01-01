@@ -196,6 +196,7 @@ document.querySelectorAll('.reel').forEach((reel) => {
   play.addEventListener('click', () => { video.play(); video.focus(); });
   video.addEventListener('click', () => { if (!play.hidden) video.play(); });
   video.addEventListener('play', () => { start(); track('showreel'); }, { once: true });
+  video.addEventListener('play', () => document.querySelectorAll('.reel video').forEach((v) => { if (v !== video) v.pause(); }));
 });
 
 // Videa: náhled z YouTube, přehrávač se načte až po kliknutí (web zůstane rychlý).

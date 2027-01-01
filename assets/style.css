@@ -203,6 +203,13 @@ form.inquiry button:disabled { opacity: .5; cursor: wait; }
 .reel-play:hover { background: #fff; }
 .reel-play:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 @media (max-width: 700px) { .reel { margin: 0 -24px; } .reel-play { left: 16px; bottom: 16px; } }
+/* dvě svislá videa vedle sebe, na mobilu se posouvají do strany */
+.reels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; max-width: 880px; }
+.reels .reel video { aspect-ratio: 9/16; }
+@media (max-width: 700px) {
+  .reels { grid-template-columns: repeat(2, 78%); gap: 12px; margin: 0 -24px; padding: 0 24px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 24px; }
+  .reels .reel { margin: 0; scroll-snap-align: start; }
+}
 @media (max-width: 700px) { .videos { grid-template-columns: 1fr; } }
 
 /* rychlý kontakt na mobilu */
